@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Swim Split Analyzer</title>
+<meta name="claude:search" content="A swim split analyzer that compares the splits of a race with a swimmer’s best race. Type both sets of splits and it charts where time was lost or gained and how much the pace faded. A phone-friendly race pacing tool in orange and white.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#fff;--text:#1f1b18;--muted:#6b625c;--line:#e8ddd5;--accent:#c24e06;--loss:#f26b1d;--gain:#0f7f9c}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14181b;--text:#f4efeb;--muted:#aeb4b8;--line:#343b40;--accent:#ff9a57;--loss:#ff8a3d;--gain:#4fc3df;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14181b;--text:#f4efeb;--muted:#aeb4b8;--line:#343b40;--accent:#ff9a57;--loss:#ff8a3d;--gain:#4fc3df;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 Barlow,system-ui,sans-serif}
+main{max-width:32rem;margin:auto;padding:1rem}
+h1,.big{font-family:"Barlow Condensed","Arial Narrow",sans-serif}
+h1{margin:.5rem 0;font-size:2.4rem;line-height:1;color:var(--accent);padding-bottom:.6rem;border-bottom:8px dashed var(--loss)}
+.muted{color:var(--muted);font-size:.92rem}
+.row,.bar{display:grid;grid-template-columns:2.5rem 1fr 1fr;gap:.5rem;align-items:center;margin-top:.5rem}
+input{width:100%;min-width:0;font:inherit;padding:.55rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)}
+button{font:inherit;font-weight:600;border:2px solid var(--accent);background:none;color:var(--accent);border-radius:6px;padding:.4rem .8rem;margin:.75rem .4rem 0 0}
+#out{margin-top:1.5rem;border-top:1px solid var(--line);padding-top:1rem}
+.big{font-size:3rem;line-height:1}
+.bar{grid-template-columns:2.5rem 1fr 4rem}
+.track{position:relative;height:1.2rem}
+.track:before{content:"";position:absolute;left:50%;top:-4px;bottom:-4px;border-left:1px solid var(--muted)}
+.track i{position:absolute;top:0;bottom:0}
+.val{text-align:right;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<main>
+<h1>Swim Split Analyzer</h1>
+<p class="muted">Enter each split in seconds, not the running total. For 1:02.30, type 62.30.</p>
+<p id="note"><b>These are example times. Replace them with yours.</b></p>
+<div class="row"><b>Split</b><b>This race</b><b>Best race</b></div>
+<div id="rows"></div>
+<button id="add">Add split</button><button id="remove">Remove split</button><button id="clear">Clear times</button>
+<section id="out" aria-live="polite"></section>
+</main>
+<script>
+const KEY='swim-splits', $=id=>document.getElementById(id);
+let data=[['26.10','25.90'],['28.40','28.00'],['29.60','28.70'],['29.30','28.90']], example=true;
+try{const s=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(s)&&s.length){data=s;example=false}}catch(e){}
+function save(){example=false;try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}}
+function secs(t){const m=String(t).trim().replace(',','.').match(/^(?:(\d+):)?(\d+(?:\.\d+)?)$/);return m?(+m[1]||0)*60+ +m[2]:NaN}
+const round=n=>Math.round(n*100)/100;
+const sign=d=>(d>0?'+':d<0?'−':'±')+Math.abs(d).toFixed(2);
+function clock(s){const h=Math.round(s*100),m=Math.floor(h/6000),r=((h%6000)/100).toFixed(2);return m?m+':'+r.padStart(5,'0'):r}
+function analyze(){
+  $('note').hidden=!example;
+  const v=data.map(r=>r.map(secs));
+  if(v.some(p=>!(p[0]>0&&p[1]>0))){$('out').innerHTML='<p class="muted">Fill in every split to see your results.</p>';return}
+  const sum=(a,j)=>a.reduce((t,p)=>t+p[j],0);
+  const d=v.map(p=>round(p[0]-p[1])), worst=Math.max(...d), max=Math.max(...d.map(Math.abs),.01);
+  let h=`<div class="big">${clock(sum(v,0))}</div><p>${sign(round(sum(v,0)-sum(v,1)))} s against your best of ${clock(sum(v,1))}</p>
+  <p><b>${worst>0?`You lost the most on split ${d.indexOf(worst)+1}: ${sign(worst)} s.`:'No split was slower than your best race.'}</b></p>`;
+  d.forEach((x,i)=>h+=`<div class="bar"><span>${i+1}</span><div class="track"><i style="${x>0?'left':'right'}:50%;width:${Math.abs(x)/max*50}%;background:var(--${x>0?'loss':'gain'})"></i></div><span class="val">${sign(x)}</span></div>`);
+  h+='<p class="muted">Bars to the right are slower than your best. Bars to the left are faster.</p>';
+  const half=v.length/2;
+  if(Number.isInteger(half)){
+    const fade=j=>sign(round(sum(v.slice(half),j)-sum(v.slice(0,half),j)));
+    h+=`<p>Second half minus first half: <b>${fade(0)} s</b> in this race, <b>${fade(1)} s</b> in your best.</p>`;
+  }
+  $('out').innerHTML=h;
+}
+function draw(){
+  $('rows').textContent='';
+  data.forEach((r,i)=>{
+    const row=document.createElement('div');row.className='row';row.append(String(i+1));
+    [0,1].forEach(j=>{
+      const x=document.createElement('input');x.inputMode='decimal';x.value=r[j];
+      x.setAttribute('aria-label',`Split ${i+1}, ${j?'best':'this'} race`);
+      x.oninput=()=>{r[j]=x.value;save();analyze()};
+      row.append(x);
+    });
+    $('rows').append(row);
+  });
+  analyze();
+}
+$('add').onclick=()=>{if(data.length<66){data.push(['','']);save();draw()}};
+$('remove').onclick=()=>{if(data.length>1){data.pop();save();draw()}};
+$('clear').onclick=()=>{data=data.map(()=>['','']);save();draw()};
+draw();
+</script>
+</body>
+</html>
